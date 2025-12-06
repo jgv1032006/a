@@ -1,0 +1,519 @@
+import numpy as np
+
+import matplotlib.pyplot as plt
+
+from  matplotlib import animation
+
+from pathlib import Path
+
+import scipy as sp
+
+import os
+
+
+
+# Si queremos poder ver la animación en collab (tardará mucho)
+
+# descomentar la línea siguiente y la que hay bajo "anim"
+
+# al final del código, y comentar el plt.show()
+
+#from IPython.display import HTML
+
+# Otra opción es guardar la animación y luego abrirla con Imagemagick
+
+# Descomentar las dos líneas siguientes y descomentar la parte de 
+
+#from IPython.display import Image
+
+#sudo apt-get update
+
+#sudo apt-get install -y imagemagick
+
+
+
+# Si nos da un error de seguridad con el formato gif y el png descomentar:
+
+#sudo sed -i 's/rights="none" pattern="PNG"/rights="read|write" pattern="PNG"/' /etc/ImageMagick-6/policy.xml
+
+#sudo sed -i 's/rights="none" pattern="GIF"/rights="read|write" pattern="GIF"/' /etc/ImageMagick-6/policy.xml
+
+
+
+# Otra opción es guardar la animación con pillow, para ello habría
+
+# que descomentar el código del final (donde pone pillow) y 
+
+# comentar el plt.show()
+
+
+
+## Ecuacion de Schrödinger 1D resuelta con el metodo Crank-Nicolson.
+
+
+
+# Importante para ver las animaciones en linea:
+
+    # Seleccionar Preferencias (icono llave inglesa) > Terminal IPyhton > 
+
+    # Graficas y en Salida grafica seleccionar la opcion "Qt".
+
+
+
+# %% Carpeta contenedora de las imagenes de los frames de la animacion.
+
+
+
+w_path = Path.cwd()
+
+dir_path = str(w_path) + "/Frames"
+
+
+
+if not os.path.isdir(dir_path):
+
+   os.makedirs(dir_path)
+
+Path(dir_path).mkdir(parents=True, exist_ok=True)
+
+
+
+# %% Funciones de los potenciales.
+
+
+
+# Potencial de barrera/pozo finito.
+
+
+
+def barrera_finita(x, x0, L, V0): 
+
+    
+
+    # Input: 
+
+        # x: array, espacio 1D; 
+
+        # x0: float, comienzo del pozo;
+
+        # L: float, ancho del pozo;
+
+        # V0: float, valor del potencial (alto de la barrera).
+
+    # Output:
+
+        # pot: array, valor del potencial en cada punto de x. 
+
+    
+
+    pot = np.zeros(len(x))
+
+    
+
+    pot[(x[:] > x0) & (x[:]<(x0+L))] = V0
+
+    
+
+    return pot
+
+
+
+# %% Funciones de onda iniciales.
+
+
+
+# Funcion Gaussiana.
+
+
+
+def psi_gauss(x, mu, sigma, k):
+
+    # Input:
+
+        # k: float, momento inicial de la onda.
+
+        # sigma: float, amplitud alrededor del valor medio.
+
+    # Output:
+
+        # f: array, valor la función en cada punto de x.
+
+        
+
+    f = np.exp(-0.5*((x-mu)/sigma)**2)*np.exp(1j*k*x)
+
+    return f
+
+
+
+# %% Funcion para el método de resolucion tridiagonal. 
+
+
+
+def Tridiagsolver(c,b,d,a): # Metodo tridiagonal.
+
+    
+
+    # Input:
+
+        # a: array, valores superiores a la diagonal.
+
+        # b: array, coeficientes matriz columna independiente.
+
+        # c: array, valores inferiores a la diagonal.
+
+        # d: array, valores de las diagonales.
+
+    # Output:
+
+        # x: array, valores de las incognitas del sistema de ecuaciones.
+
+    
+
+    N = len(d)
+
+
+
+    diagsup = np.empty(N, complex)
+
+    coef = np.empty(N, complex) 
+
+    x = np.empty(N, complex) 
+
+    
+
+    diagsup[0] = c[0]/d[0]
+
+    coef[0] = b[0]/d[0]
+
+        
+
+    for i in range(1, N): 
+
+        
+
+        diagsup[i] = (c[i])/(d[i]-a[i]*diagsup[i-1])
+
+        coef[i] = (b[i]-coef[i-1]*a[i])/(d[i]-a[i]*diagsup[i-1])
+
+    
+
+    x[-1] = coef[-1] 
+
+     
+
+    for i in range(N-2, -1, -1):
+
+        x[i] = coef[i] - diagsup[i]*x[i+1]
+
+        
+
+    return x
+
+
+
+# %% Seleccion de metodo.
+
+
+
+tipo_pot = barrera_finita            # Selección del tipo de potencial.
+
+tipo_psi = psi_gauss           # Selección del tipo de función de onda inicial.
+
+
+
+# Constantes.
+
+
+
+lb = 50
+
+
+
+
+0                 # Longitud de la barra [unidades de distancia].
+
+tfin = 1                # Tiempo final de simulación [s].
+
+dx = 0.02               # Diferencial de x.
+
+dt = dx**2/2            # Diferencial de t.
+
+
+
+# Arrays dimensionales.
+
+
+
+x = np.arange(-lb -dx, lb + dx, dx)         # Array espacial.
+
+t = np.arange(0., tfin + dt, dt)            # Array temporal.
+
+
+
+Nx = len(x)     # Numero de pasos en el array espacial.
+
+Nt = len(t)     # Numero de pasos en el array temporal.
+
+             
+
+x0 = -10               # Donde comienza el pozo/barrera.
+
+L = 1.5                # Ancho de barrera en potenciales tipo barrera/pozo.
+
+V0 = 150               # Potencial del pozo finito o barrera.
+
+
+
+psi= np.zeros((Nx, Nt),complex)        # Matriz de la función de onda.
+
+sigma = 0.5             # Desviación estándar de la función Gaussiana. 
+
+mu = 10                # Valor medio de la distribución de la Gaussiana.
+
+k = 16                # Momento inicial.
+
+hbar = 1                # Constante de Planch reducida.
+
+p0 = k*hbar             # Momento lineal inicial.
+
+m = 1                   # Masa particula.
+
+E = p0**2/(2*m)         # Energia inicial.
+
+
+
+# Valor inicial funcion de onda.
+
+if tipo_psi == psi_gauss:
+
+    psi0 = tipo_psi(x, mu, sigma, k)         
+
+    
+
+psi[:,0] = psi0
+
+
+
+if tipo_pot == barrera_finita:
+
+    V = tipo_pot(x, x0, L, V0)
+
+    V_rep = V
+
+
+
+# Definición de las constantes de las diagonales a partir de Crank-Nicolson.
+
+
+
+# Listas y constantes para la resolución del sistema de ecuaciones.
+
+
+
+a = np.zeros(Nx, complex)    # Matriz superior.
+
+d = np.zeros(Nx, complex)    # Matriz diagonales.
+
+c = np.zeros(Nx, complex)    # Matriz inferior.
+
+b = np.zeros(Nx, complex)    # Matriz coeficientes independientes.
+
+r = 1j*dt/(2*(dx**2))        # Agrupacion de constantes.
+
+
+
+# Asignación de valores de las diagonales de la matriz.
+
+
+
+for i in range(Nx):
+
+    
+
+    if i == 0:
+
+        
+
+        a[i] = r
+
+        c[i] = 0
+
+        d[i] = (1-r*(2 + V[i]*dx**2))
+
+    
+
+    elif 0 < i < Nx-1:
+
+        
+
+        a[i] = r
+
+        d[i] = (1-r*(2 + V[i]*dx**2))
+
+        c[i] = r
+
+        
+
+    elif i == Nx-1:
+
+        
+
+        a[i] = 0
+
+        d[i] = (1-r*(2 + V[i]*dx**2))
+
+        c[i] = r
+
+        
+
+# Evolucion temporal (resolucion de la ec. diferencial).
+
+
+
+for i in range(1,Nt):
+
+    for j in range(Nx):
+
+        
+
+        if 0 < j < Nx-1:
+
+            
+
+            b[j] = (-r*psi[j+1, i-1] +(1+2*r)*psi[j, i-1] - r*psi[j-1, i-1] + 
+
+                    + r*dx**2*V[j]*psi[j, i-1])
+
+        
+
+        elif j == 0 or j == Nx-1:
+
+            
+
+            b[j] = psi[j, i-1]
+
+    
+
+    psi[:, i] = Tridiagsolver(c, b, d, a)
+
+
+
+
+
+# %% Para el calculo de los coeficientes de transmisión y reflexión.
+
+if V0 != 0:
+
+    rest_min = min(np.argwhere(V!=0))[0]    # Parte a la izquierda de la barrera.
+
+    rest_max = max(np.argwhere(V!=0))[0]    # Parte a la derecha de la barrera.
+
+    
+
+    TT = np.zeros(Nt)      # Array de valores de coeficiente de transmision. 
+
+    RR = np.zeros(Nt)      # Array de valores de coeficiente de reflexion. 
+
+    Tot = np.zeros(Nt)     # Sumatorio de transmision y reflexion.
+
+    
+
+    for i in range(Nt):
+
+        T = sp.integrate.simpson(np.abs(psi[:rest_min+1, i])**2, x=x[:rest_min+1], dx=dx, )
+
+        I = sp.integrate.simpson(np.abs(psi[:, i])**2, x=x[:], dx=dx, )
+
+        R = sp.integrate.simpson(np.abs(psi[rest_max:, i])**2, x=x[rest_max:], dx=dx, )
+
+        TT[i] = T/I
+
+        RR[i] = R/I
+
+        Tot[i] = TT[i] + RR[i]
+
+else:
+
+    TT = np.ones(Nt)
+
+    RR = np.zeros(Nt)
+
+    Tot = np.ones(Nt)
+
+    
+
+# %% Animación que muestra los resultados.
+
+
+
+# Si queremos ver la parte real e imaginaria de la onda, descomentamos 
+
+# line2, y line3, donde proceda.
+
+
+
+# --- BLOQUE DE GUARDADO CON BARRERA VISIBLE ---
+
+# 1. Configuración Gráfica
+print("Configurando gráfica para informe...")
+fig = plt.figure()
+ax = plt.axes(xlim=(-lb-dx, lb+dx), ylim=(-0.15, 1.0)) # Ajusta ylim si la onda es muy alta
+
+# --- AQUI ESTA LA MAGIA (La Barrera) ---
+# Usamos axvspan para pintar la zona del muro.
+# x0 es donde empieza, x0+L es donde acaba.
+# alpha=0.3 la hace semitransparente para ver la onda detrás.
+ax.axvspan(x0, x0+L, color='green', alpha=0.3, label='Barrera de Potencial')
+# ---------------------------------------
+
+# Dibujamos la onda (línea negra)
+line, = ax.plot([], [], color="k", linewidth=2, label="Probabilidad $|\psi|^2$")
+
+# Añadimos leyenda para que quede profesional en el informe
+ax.set_title(f"Simulación: E={E:.1f} vs V0={V0}")
+ax.set_xlabel("Posición (x)")
+ax.set_ylabel("Probabilidad")
+ax.legend(loc='upper right')
+ax.grid(True, linestyle='--', alpha=0.6)
+
+# 2. Guardado Manual Frame a Frame
+print("Guardando frames con barrera...")
+
+# Lista de frames (ej: 0, 1500, 3000...)
+lista_frames = range(0, Nt, 1500) 
+
+for i in lista_frames:
+    # Actualizamos la onda
+    line.set_data(x, np.abs(psi[:,i])**2)
+    
+    # Actualizamos título con el tiempo
+    ax.set_title(f"Tiempo: {i*dt:.2f} s | Energía: {E:.1f}")
+    
+    # Guardamos
+    nombre_archivo = f"{dir_path}/frame_barrera_{i}.png"
+    try:
+        plt.savefig(nombre_archivo, dpi=100) # dpi=100 para buena calidad
+        print(f"--> Foto guardada: {nombre_archivo}")
+    except Exception as e:
+        print(f"--> Error en frame {i}: {e}")
+
+print("¡Hecho! Revisa las fotos nuevas.")
+# --- GRÁFICA DE COEFICIENTES (PARA LA PREGUNTA 3) ---
+
+plt.figure(figsize=(10, 6))
+
+# Dibujamos la evolución temporal de cada coeficiente
+plt.plot(t, TT, label='Transmisión (T)', color='blue', linewidth=2)
+plt.plot(t, RR, label='Reflexión (R)', color='red', linewidth=2)
+plt.plot(t, Tot, label='Suma Total (T + R)', color='black', linestyle='--', linewidth=2)
+
+plt.title(f"Conservación de la Probabilidad\n(Energía E={E:.1f} vs V0={V0})")
+plt.xlabel("Tiempo (s)")
+plt.ylabel("Probabilidad")
+plt.ylim(-0.1, 1.1) # Para verlo bien entre 0 y 1
+plt.legend()
+plt.grid(True)
+
+print("Generando gráfica de coeficientes...")
+plt.show() # O plt.savefig("Grafica_R_T.png")
